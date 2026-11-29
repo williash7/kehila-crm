@@ -1,0 +1,14 @@
+{
+  "name": "kehila-crm-api",
+  "main": "worker.js",
+  "compatibility_date": "2026-01-01",
+  "account_id": "0fdda18947417bb407c08e7a7851cbb9",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "kehila-crm-api",
+      "database_id": "51d2f816-4011-4437-915e-3ab5fb552be5"
+    }
+  ]
+  // ADMIN_TOKEN_HASH הוא משתנה סביבה בחשבון Cloudflare — לא בקובץ הזה.
+}

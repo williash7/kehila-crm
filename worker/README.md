@@ -5,3 +5,5 @@ Worker + D1 בחשבון Cloudflare הקיים. אין בו גישה לכסף ו
 - מנהל: PUT /admin/contacts, GET /kesher?contact=
 - הטוקנים נשמרים כגיבוב בלבד (bot_tokens). ראו schema.sql.
 - שלב עתידי (לא נבנה): donation_proposals + הרשאה donations:propose, אישור רק בטוקן מנהל.
+- מדריך לבוטים (בלי סודות): [HOW-TO-BOTS.md](HOW-TO-BOTS.md).
+- כתובת השרת: `https://kehila-crm-api.chabadbaaliya-afula.workers.dev`

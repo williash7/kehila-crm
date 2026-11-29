@@ -12,6 +12,10 @@ const targetRoot = process.env.KEHILA_TEST_TMP;
 
 function mapped(value) {
   if (!targetRoot || typeof value !== 'string' || !value.startsWith('/tmp/')) return value;
+  // אחרי שה-resolver כבר מיפה, readFileSync מקבל את הנתיב החדש. בלי הבדיקה הזו
+  // הנתיב ממופה פעם שנייה ל-/tmp/kehila-crm-test/kehila-crm-test/...
+  const prefix = targetRoot.endsWith(path.sep) ? targetRoot : targetRoot + path.sep;
+  if (value === targetRoot || value.startsWith(prefix)) return value;
   return path.join(targetRoot, value.slice('/tmp/'.length));
 }
 

@@ -4,6 +4,7 @@ import { Settings as SettingsIcon, RotateCcw, History, Loader2, ChevronDown, Che
 import { GlobalAIImportModal } from './GlobalAIImportModal';
 import { MigrateYahrzeitsModal } from './MigrateYahrzeitsModal';
 import { SystemStatusCard } from './SystemStatusCard';
+import { KesherSettingsCard } from './KesherSettingsCard';
 import { BackupCard } from './BackupCard';
 import { DataCleanupCard } from './DataCleanupCard';
 import { ALL_CIRCLES, CIRCLE_LABELS, DEFAULT_SETTINGS } from '../lib/settings';
@@ -278,6 +279,7 @@ export function SettingsTab({ openTarget, onOpenTargetConsumed }: {
             שנשאלת כשמשהו לא מתנהג כמצופה */}
         <div data-entity-id="settings-system-status"><SystemStatusCard /></div>
         <div data-entity-id="settings-daily-reminder"><DailyReminderCard /></div>
+        <div data-entity-id="settings-kesher-log"><KesherSettingsCard /></div>
         {/* פרטי הארגון — נקבעים באשף ההגדרה, וניתנים לעריכה כאן בכל עת */}
         <div data-entity-id="settings-organization" className="bg-white rounded-2xl p-4 shadow-sm border border-[#EDE6D6]">
           <h3 className="font-['Frank_Ruhl_Libre'] text-lg font-bold text-[#0D1B2A] mb-1">הארגון שלי</h3>
