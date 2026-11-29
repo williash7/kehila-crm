@@ -39,3 +39,18 @@ CREATE TABLE IF NOT EXISTS donation_proposals (
 );
 CREATE INDEX IF NOT EXISTS donation_proposals_status ON donation_proposals(status, proposed_at);
 -- בוט יכול רק להציע (donations:propose). אישור/דחייה רק בטוקן מנהל. אין כתיבה לגיליון מהשרת.
+
+-- עותק לקריאה בלבד של תרומות, מסונכרן מהאפליקציה. אין כתיבה לגיליון מהשרת.
+-- בוטים: donations:read בלבד. אישור/דחייה והצעה נשארים כמו קודם.
+CREATE TABLE IF NOT EXISTS donations (
+  id TEXT PRIMARY KEY,
+  contact_key TEXT NOT NULL,
+  amount REAL NOT NULL,
+  date TEXT,
+  method TEXT,
+  purpose TEXT,
+  status TEXT,
+  notes TEXT,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS donations_contact ON donations(contact_key, date);
