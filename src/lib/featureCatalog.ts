@@ -90,6 +90,13 @@ export const FEATURE_CATALOG: FeatureDefinition[] = [
     data: ['כל עמודות אנשי הקשר', 'פרטי CRM', 'תרומות ומפגשים מקושרים'],
   },
   {
+    id: 'kesher-log', icon: '💬', title: 'יומן קשר', category: 'people', tab: 'donors',
+    summary: 'בכרטיס האדם נשמרות הודעות, דילוגים והערות מהבוטים ומהאפליקציה.',
+    practical: 'רואים במקום אחד מה נשלח ולמי. החיבור לשרת הוא חד-פעמי, ונשלחים אליו רק שם, טלפון ושפה — בלי כסף.',
+    settings: { group: 'organization', section: 'kesher-log' },
+    data: ['חיבור לשרת יומן הקשר', 'רשימת אנשים (שם, טלפון, שפה)', 'רישומי הודעה, דילוג והערה'],
+  },
+  {
     id: 'contact-filters', icon: '🧹', title: 'סינון אנשי קשר', category: 'people', tab: 'donors',
     summary: 'סינון לפי מעגל קרבה, כתובת, טלפון, תרומה או סימון יעד.',
     practical: 'מציגים רק את הקבוצה שרלוונטית כרגע בלי למחוק אף אדם.',
