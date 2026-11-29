@@ -26,6 +26,7 @@ import { sumBudgetLines } from '../lib/holidayEvents';
 import { dashboardDonationDateRange, DonationDashboardPeriod, filterDonationsForDashboard, recentDonationsFirst } from '../lib/donationFilter';
 import { logAction } from '../lib/score';
 import { emptyFinanceData, normalizeFinanceData, summarizeFinance } from '../lib/finance';
+import { PendingDonationsCard } from './PendingDonationsCard';
 
 const FAILURE_WINDOW_DAYS = 30;
 
@@ -1119,6 +1120,7 @@ export function HomeTab({ setTab, onDonationClick, onQuickAdd, onOpenSearch, onO
       {/* ── Mobile layout ──
           עמודה אחת, בדיוק בסדר שנקבע בהגדרות ← מראה ותצוגה ← דשבורד. */}
       <div className="p-4 space-y-4 md:hidden">
+        <PendingDonationsCard />
         {cardOrder.map(id => <React.Fragment key={id}>{renderDashboardCard(id)}</React.Fragment>)}
       </div>
 
@@ -1126,6 +1128,7 @@ export function HomeTab({ setTab, onDonationClick, onQuickAdd, onOpenSearch, onO
           במסך רחב הכרטיסים מתחלקים לפי אופיים: מידע וכסף מימין, הקשר
           ופעולות בצד. הסדר שהמשתמש קבע נשמר **בתוך** כל עמודה. */}
       <div className="hidden md:grid md:grid-cols-[1fr_380px] md:gap-6 md:p-6 md:items-start">
+        <div className="md:col-span-2"><PendingDonationsCard /></div>
         <div className="space-y-5">
           {mainColumn.map(id => <React.Fragment key={id}>{renderDashboardCard(id)}</React.Fragment>)}
         </div>
