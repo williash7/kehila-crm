@@ -23,7 +23,19 @@ CREATE TABLE IF NOT EXISTS bot_tokens (
   active INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL
 );
--- מתוכנן לשלב מאוחר (לא נבנה עכשיו): donation_proposals
---   id, contact_key, amount, method(cash/bit/..), note, bot (מהטוקן), status(pending/approved/rejected),
---   proposed_at, approved_by, approved_at. הרשאה נפרדת 'donations:propose' לבוטים.
---   רישום בלבד; בוט לא מאשר בעצמו; אישור אשר עובר רק דרך טוקן המנהל; אין פעולה כספית.
+CREATE TABLE IF NOT EXISTS donation_proposals (
+  id TEXT PRIMARY KEY,
+  contact_key TEXT NOT NULL,
+  amount REAL NOT NULL,
+  currency TEXT,
+  method TEXT NOT NULL CHECK (method IN ('cash','bit','paybox','transfer','other')),
+  date TEXT,
+  note TEXT,
+  bot TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending','approved','rejected')),
+  proposed_at TEXT NOT NULL,
+  decided_at TEXT,
+  sheet_id TEXT
+);
+CREATE INDEX IF NOT EXISTS donation_proposals_status ON donation_proposals(status, proposed_at);
+-- בוט יכול רק להציע (donations:propose). אישור/דחייה רק בטוקן מנהל. אין כתיבה לגיליון מהשרת.

@@ -1,6 +1,7 @@
-// kehila-crm-api — שלב 1. אין כאן שום גישה לכסף ולא לכתובת סקריפט הגיליון.
+// kehila-crm-api — אין כאן שום גישה לכסף בפועל ולא לכתובת סקריפט הגיליון.
 const ALLOWED_ORIGIN = 'https://williash7.github.io';
 const MAX_TEXT = 4000;
+const METHODS = ['cash', 'bit', 'paybox', 'transfer', 'other'];
 
 const json = (o, s = 200, extra = {}) => new Response(JSON.stringify(o), {
   status: s, headers: { 'content-type': 'application/json; charset=utf-8', ...extra } });
@@ -30,7 +31,7 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     const reply = (o, s) => json(o, s, cors);
 
-    if (url.pathname === '/health') return reply({ ok: true, stage: 1 });
+    if (url.pathname === '/health') return reply({ ok: true, stage: 2 });
     const a = await auth(req, env);
     if (!a) return reply({ error: 'unauthorized' }, 401);
     const p = url.pathname;
@@ -84,6 +85,52 @@ export default {
         for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
         return reply({ ok: true, count: stmts.length });
       }
+
+      // ── בוטים: הצעת תרומה ממתינה. אין אישור כאן, ואין כתיבה לגיליון.
+      if (p === '/donations/pending' && req.method === 'POST') {
+        if (!can(a, 'donations:propose')) return reply({ error: 'forbidden' }, 403);
+        const b = await req.json();
+        const contact = String(b.contact || '').trim();
+        const amount = Number(b.amount);
+        const method = String(b.method || '').trim();
+        if (!contact) return reply({ error: 'contact required' }, 400);
+        if (!Number.isFinite(amount) || amount <= 0) return reply({ error: 'amount must be a positive number' }, 400);
+        if (amount > 1e7) return reply({ error: 'amount too large' }, 400);
+        if (!METHODS.includes(method)) return reply({ error: 'method must be cash|bit|paybox|transfer|other' }, 400);
+        const currency = String(b.currency || 'ILS').trim().slice(0, 8) || 'ILS';
+        const date = String(b.date || '').trim().slice(0, 40);
+        const note = String(b.note || '').slice(0, MAX_TEXT);
+        const id = String(b.id || crypto.randomUUID()).slice(0, 100);
+        const now = new Date().toISOString();
+        const r = await env.DB.prepare(
+          'INSERT OR IGNORE INTO donation_proposals(id,contact_key,amount,currency,method,date,note,bot,status,proposed_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
+          .bind(id, contact, amount, currency, method, date, note, a.bot, 'pending', now).run();
+        return reply({ ok: true, id, duplicate: r.meta.changes === 0 });
+      }
+      // ── מנהל: רשימת הצעות ממתינות (לאחר אישור/דחייה הן יורדות מהרשימה)
+      if (p === '/donations/pending' && req.method === 'GET') {
+        if (!a.admin) return reply({ error: 'forbidden' }, 403);
+        const st = env.DB.prepare(
+          "SELECT id,contact_key AS contact,amount,currency,method,date,note,bot,status,proposed_at FROM donation_proposals WHERE status='pending' ORDER BY proposed_at DESC LIMIT 200");
+        return reply({ donations: (await st.all()).results });
+      }
+      // ── מנהל בלבד: אשר / דחה. בוט לעולם לא יכול לשנות סטטוס.
+      const dec = p.match(/^\/donations\/pending\/([^/]+)\/(approve|reject)$/);
+      if (dec && req.method === 'POST') {
+        if (!a.admin) return reply({ error: 'forbidden' }, 403);
+        const id = decodeURIComponent(dec[1]);
+        const status = dec[2] === 'approve' ? 'approved' : 'rejected';
+        let sheetId = '';
+        try { const b = await req.json(); sheetId = String(b.sheet_id || b.sheetId || '').slice(0, 120); } catch { /* גוף ריק תקין */ }
+        const row = await env.DB.prepare('SELECT status FROM donation_proposals WHERE id=?').bind(id).first();
+        if (!row) return reply({ error: 'not found' }, 404);
+        if (row.status !== 'pending') return reply({ error: 'already decided', status: row.status }, 409);
+        const now = new Date().toISOString();
+        await env.DB.prepare('UPDATE donation_proposals SET status=?, decided_at=?, sheet_id=? WHERE id=? AND status=?')
+          .bind(status, now, sheetId, id, 'pending').run();
+        return reply({ ok: true, id, status });
+      }
+
       return reply({ error: 'not found' }, 404);
     } catch (e) {
       return reply({ error: 'bad request' }, 400);
