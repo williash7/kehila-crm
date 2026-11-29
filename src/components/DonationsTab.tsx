@@ -24,6 +24,7 @@ import { ManualFailureDialog } from './ManualFailureDialog';
 import { HkWhatsAppModal } from './HkWhatsAppModal';
 import { InstallmentsModal } from './InstallmentsModal';
 import { buildRecipients, type BroadcastKind } from '../lib/hkBroadcast';
+import { PendingDonationsCard } from './PendingDonationsCard';
 
 type MainTab = 'donations' | 'hk' | 'errors' | 'payments';
 
@@ -220,6 +221,7 @@ export function DonationsTab({ onAddDonation, openTarget, onOpenTargetConsumed }
 
         {mainTab === 'donations' && (
           <>
+            <div className="mb-4"><PendingDonationsCard /></div>
             {/* Search + filter toggle */}
             <div className="flex gap-2 mb-3">
               <div className="relative flex-1">

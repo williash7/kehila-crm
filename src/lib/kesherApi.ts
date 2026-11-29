@@ -97,3 +97,83 @@ export async function syncContactsToWorker(contacts: ContactSyncRow[]) {
   writeLastSync(safe.length);
   return result;
 }
+
+export type DonationMethod = 'cash' | 'bit' | 'paybox' | 'transfer' | 'other';
+
+export interface PendingDonation {
+  id: string;
+  contact: string;
+  amount: number;
+  currency: string;
+  method: DonationMethod;
+  date: string;
+  note: string;
+  bot: string;
+  status: 'pending' | 'approved' | 'rejected';
+  proposed_at: string;
+}
+
+export const DONATION_METHOD_LABEL: Record<DonationMethod, string> = {
+  cash: 'מזומן',
+  bit: 'ביט',
+  paybox: 'פייבוקס',
+  transfer: 'העברה בנקאית',
+  other: 'אחר',
+};
+
+/** תווית אפיק גבייה כמו בטופס התרומה בגיליון (בלי אימוג׳י). */
+export function donationMethodForSheet(method: string): string {
+  if (method === 'cash') return 'מזומן';
+  if (method === 'bit' || method === 'paybox') return 'ביט/פייבוקס';
+  if (method === 'transfer') return 'העברה בנקאית';
+  return 'אחר';
+}
+
+/** תאריך לגיליון בפורמט שהטופס משתמש בו (DD/MM/YYYY). */
+export function donationDateForSheet(date?: string): string {
+  const raw = String(date || '').trim();
+  const iso = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (iso) return `${iso[3].padStart(2, '0')}/${iso[2].padStart(2, '0')}/${iso[1]}`;
+  const dmy = raw.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/);
+  if (dmy) {
+    const y = dmy[3].length === 2 ? '20' + dmy[3] : dmy[3];
+    return `${dmy[1].padStart(2, '0')}/${dmy[2].padStart(2, '0')}/${y}`;
+  }
+  if (raw) return raw;
+  const d = new Date();
+  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+}
+
+/**
+ * ממיר הצעת בוט לרשומת תרומה לגיליון — רק השדות שהטופס עצמו שולח.
+ * כתובת הסקריפט לא נכללת כאן; השליחה לגיליון נעשית ב-addDonationQueued הקיים.
+ */
+export function pendingToSheetDonation(p: PendingDonation): {
+  name: string; amount: number; date: string; method: string; notes: string; purpose: string; reqId: string;
+} {
+  const currency = (p.currency || 'ILS').toUpperCase();
+  const currencyBit = currency && currency !== 'ILS' && currency !== 'NIS' && currency !== '₪'
+    ? ` (${currency})` : '';
+  const fromBot = p.bot ? `נרשם על ידי הבוט ${p.bot}.` : '';
+  const notes = [fromBot, p.note || '', currencyBit.trim()].filter(Boolean).join(' ').trim();
+  return {
+    name: String(p.contact || '').trim(),
+    amount: Number(p.amount),
+    date: donationDateForSheet(p.date),
+    method: donationMethodForSheet(p.method),
+    notes,
+    purpose: '',
+    reqId: String(p.id || '').slice(0, 100),
+  };
+}
+
+export async function fetchPendingDonations(): Promise<PendingDonation[]> {
+  return (await call('/donations/pending')).donations || [];
+}
+
+export async function decidePendingDonation(id: string, decision: 'approve' | 'reject', sheetId?: string) {
+  const body = sheetId ? { sheet_id: sheetId } : {};
+  return call('/donations/pending/' + encodeURIComponent(id) + '/' + decision, {
+    method: 'POST', body: JSON.stringify(body),
+  });
+}
