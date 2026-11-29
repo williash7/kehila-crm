@@ -1,4 +1,4 @@
-// kehila-crm-api — אין כאן שום גישה לכסף בפועל ולא לכתובת סקריפט הגיליון.
+// kehila-crm-api — אין כאן כתובת סקריפט הגיליון. עותק תרומות לקריאה בלבד מסונכרן מהאפליקציה.
 const ALLOWED_ORIGIN = 'https://williash7.github.io';
 const MAX_TEXT = 4000;
 const METHODS = ['cash', 'bit', 'paybox', 'transfer', 'other'];
@@ -129,6 +129,69 @@ export default {
         await env.DB.prepare('UPDATE donation_proposals SET status=?, decided_at=?, sheet_id=? WHERE id=? AND status=?')
           .bind(status, now, sheetId, id, 'pending').run();
         return reply({ ok: true, id, status });
+      }
+
+
+      // ── מנהל: סנכרון תרומות מהאפליקציה (עותק לקריאה בלבד; בלי כתובת גיליון)
+      if (p === '/admin/donations' && req.method === 'PUT') {
+        if (!a.admin) return reply({ error: 'forbidden' }, 403);
+        const b = await req.json();
+        const list = Array.isArray(b.donations) ? b.donations : [];
+        if (list.length > 8000) return reply({ error: 'too many donations' }, 400);
+        const now = new Date().toISOString();
+        const rows = [];
+        const seen = new Set();
+        for (let i = 0; i < list.length; i++) {
+          const d = list[i] || {};
+          const contact = String(d.contact || d.name || '').trim();
+          const amount = Number(d.amount);
+          if (!contact || !Number.isFinite(amount)) continue;
+          let id = String(d.id || (contact + '|' + String(d.date || '') + '|' + amount + '|' + i)).slice(0, 200);
+          if (seen.has(id)) id = id + '#' + i;
+          seen.add(id);
+          rows.push({
+            id,
+            contact,
+            amount,
+            date: String(d.date || '').slice(0, 40),
+            method: String(d.method || '').slice(0, 80),
+            purpose: String(d.purpose || '').slice(0, 200),
+            status: String(d.status || '').slice(0, 80),
+            notes: String(d.notes || '').slice(0, MAX_TEXT),
+          });
+        }
+        await env.DB.prepare('DELETE FROM donations').run();
+        const stmts = rows.map(d => env.DB.prepare(
+          'INSERT INTO donations(id,contact_key,amount,date,method,purpose,status,notes,updated_at) VALUES(?,?,?,?,?,?,?,?,?)')
+          .bind(d.id, d.contact, d.amount, d.date, d.method, d.purpose, d.status, d.notes, now));
+        for (let i = 0; i < stmts.length; i += 40) await env.DB.batch(stmts.slice(i, i + 40));
+        return reply({ ok: true, count: rows.length });
+      }
+
+      // ── בוטים: קריאת תרומות (לקריאה בלבד). אין כתיבה ואין אישור מכאן.
+      if (p === '/donations' && req.method === 'GET') {
+        if (!can(a, 'donations:read')) return reply({ error: 'forbidden' }, 403);
+        const contact = (url.searchParams.get('contact') || '').trim();
+        if (contact) {
+          const st = env.DB.prepare(
+            'SELECT id,contact_key AS contact,amount,date,method,purpose,status,notes FROM donations WHERE contact_key=? ORDER BY date DESC, id DESC LIMIT 500')
+            .bind(contact);
+          const donations = (await st.all()).results || [];
+          const tot = await env.DB.prepare(
+            'SELECT COALESCE(SUM(amount),0) AS total, COUNT(*) AS count, MAX(date) AS last_date FROM donations WHERE contact_key=?')
+            .bind(contact).first();
+          return reply({
+            contact,
+            total: Number(tot && tot.total) || 0,
+            count: Number(tot && tot.count) || 0,
+            last_date: (tot && tot.last_date) || '',
+            donations,
+          });
+        }
+        const totals = (await env.DB.prepare(
+          'SELECT contact_key AS contact, COALESCE(SUM(amount),0) AS total, COUNT(*) AS count, MAX(date) AS last_date FROM donations GROUP BY contact_key ORDER BY contact_key LIMIT 2000'
+        ).all()).results || [];
+        return reply({ totals });
       }
 
       return reply({ error: 'not found' }, 404);
