@@ -30,6 +30,7 @@ import { updateDonorFieldQueued, updatePersonalDateQueued } from '../lib/api';
 import { requestOpenItem } from '../lib/openTarget';
 import { DonationQuickEdit } from './DonationQuickEdit';
 import { Donation } from '../types';
+import { KesherLogCard } from './KesherLogCard';
 
 export function ProfileModal({ name, onClose, backLabel, siblings, onSelectSibling }: {
   name: string;
@@ -396,6 +397,8 @@ export function ProfileModal({ name, onClose, backLabel, siblings, onSelectSibli
             </div>
           )}
         </div>
+
+        <KesherLogCard name={name} />
 
         {/* Important dates: birthdays + parents' yahrzeits */}
         {(() => {

@@ -36,6 +36,7 @@ import { QuickInboxTab } from './components/QuickInboxTab';
 import { DailyReminderAgent } from './components/DailyReminderAgent';
 import { X } from 'lucide-react';
 import { AccountSyncAgent } from './components/AccountSyncAgent';
+import { KesherSyncAgent } from './components/KesherSyncAgent';
 
 // תווית לכפתור "+" הגלובלי (FAB במובייל, "הוסף X" בסיידבר) לפי המסך הפעיל.
 // מסכים שלא ברשימה (דוחות, פוסטר, הגדרות) — אין פעולת "הוספה" משמעותית, הכפתור מוסתר בהם.
@@ -154,6 +155,8 @@ function AppContent() {
       <AccountSyncAgent />
 
       <DailyReminderAgent />
+
+      <KesherSyncAgent />
 
       <ScriptVersionBanner />
 

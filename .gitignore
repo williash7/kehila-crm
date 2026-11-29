@@ -13,3 +13,6 @@ public/apps-script.txt
 
 # תוצרי אריזה של הבדיקות
 /tmp/
+
+# סודות מקומיים של ה-Worker — לא לדחוף
+worker/.dev.vars
