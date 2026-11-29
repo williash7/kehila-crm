@@ -1,6 +1,7 @@
 // יומן קשר — מדבר עם ה-Worker (kehila-crm-api), לא עם סקריפט הגיליון.
 // הטוקן נשמר רק בדפדפן הזה ואף פעם לא מוצג על המסך.
-// כתובת הסקריפט של הגיליון וכל נתון כספי לעולם לא נשלחים לשרת.
+// כתובת הסקריפט של הגיליון לעולם לא נשלחת לשרת.
+// עותק תרומות לקריאה בלבד מסונכרן במפורש (בלי כתובת גיליון).
 import { contactPhone } from './contactPhone';
 
 const URL_KEY = 'kehilaApi.url';
@@ -37,16 +38,19 @@ export function savedKesherUrl(): string {
 export interface LastSync {
   at: number;
   count: number;
+  donations?: number;
 }
 export function readLastSync(): LastSync | null {
   try {
     const s = JSON.parse(localStorage.getItem(LAST_SYNC_KEY) || '');
-    if (s && typeof s.at === 'number' && typeof s.count === 'number') return s;
+    if (s && typeof s.at === 'number' && typeof s.count === 'number') return s as LastSync;
   } catch { /* אין עדיין */ }
   return null;
 }
-function writeLastSync(count: number) {
-  localStorage.setItem(LAST_SYNC_KEY, JSON.stringify({ at: Date.now(), count }));
+function writeLastSync(count: number, donations?: number) {
+  const row: LastSync = { at: Date.now(), count };
+  if (typeof donations === 'number') row.donations = donations;
+  localStorage.setItem(LAST_SYNC_KEY, JSON.stringify(row));
 }
 
 /**
@@ -90,7 +94,7 @@ export async function fetchKesherLog(contact: string): Promise<KesherEntry[]> {
   return (await call('/kesher?contact=' + encodeURIComponent(contact))).log;
 }
 
-/** שולח לשרת רק שם, טלפון ושפה — שום נתון כספי ושום כתובת גיליון. */
+/** שולח לשרת רק שם, טלפון ושפה — בלי כתובת גיליון. התרומות נשלחות ב-syncDonationsToWorker. */
 export async function syncContactsToWorker(contacts: ContactSyncRow[]) {
   const safe = contacts.map(c => ({ name: c.name, phone: c.phone || '', lang: c.lang || '' }));
   const result = await call('/admin/contacts', { method: 'PUT', body: JSON.stringify({ contacts: safe }) });
@@ -176,4 +180,52 @@ export async function decidePendingDonation(id: string, decision: 'approve' | 'r
   return call('/donations/pending/' + encodeURIComponent(id) + '/' + decision, {
     method: 'POST', body: JSON.stringify(body),
   });
+}
+
+export interface DonationSyncRow {
+  id: string;
+  contact: string;
+  amount: number;
+  date: string;
+  method: string;
+  purpose: string;
+  status: string;
+  notes: string;
+}
+
+/**
+ * בונה עותק תרומות לשרת — רק שדות שמופיעים בדוח.
+ * כתובת הסקריפט וכל שדה זר (למשל gsUrl) נזרקים במפורש.
+ */
+export function collectDonationsForSync(donations: Array<Record<string, any> | undefined> = []): DonationSyncRow[] {
+  const out: DonationSyncRow[] = [];
+  (donations || []).forEach((d, i) => {
+    if (!d) return;
+    const contact = String(d.name || d.contact || '').trim();
+    const amount = Number(d.amount);
+    if (!contact || !Number.isFinite(amount)) return;
+    out.push({
+      id: String(d.id || `${contact}|${d.date || ''}|${amount}|${i}`).slice(0, 200),
+      contact,
+      amount,
+      date: String(d.date || ''),
+      method: String(d.method || ''),
+      purpose: String(d.purpose || ''),
+      status: String(d.status || ''),
+      notes: String(d.notes || ''),
+    });
+  });
+  return out;
+}
+
+/** שולח לשרת עותק תרומות לקריאה בלבד — בלי כתובת גיליון. */
+export async function syncDonationsToWorker(donations: DonationSyncRow[]) {
+  const safe = donations.map(d => ({
+    id: d.id, contact: d.contact, amount: d.amount, date: d.date || '',
+    method: d.method || '', purpose: d.purpose || '', status: d.status || '', notes: d.notes || '',
+  }));
+  const result = await call('/admin/donations', { method: 'PUT', body: JSON.stringify({ donations: safe }) });
+  const prev = readLastSync();
+  writeLastSync(prev ? prev.count : 0, safe.length);
+  return result;
 }
