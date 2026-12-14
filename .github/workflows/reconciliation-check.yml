@@ -1,0 +1,36 @@
+name: Donation reconciliation checks
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Compare tests against base
+        shell: bash
+        run: |
+          set -e
+          git worktree add "$GITHUB_WORKSPACE/../crm-base" "${{ github.event.pull_request.base.sha }}"
+          (cd "$GITHUB_WORKSPACE/../crm-base" && npm ci && npm test) > /tmp/crm-base-tests.log 2>&1 || true
+          npm test > /tmp/crm-head-tests.log 2>&1 || true
+          tail -60 /tmp/crm-base-tests.log
+          tail -60 /tmp/crm-head-tests.log
+          grep '^✗ test_' /tmp/crm-base-tests.log | sort > /tmp/crm-base-failures || true
+          grep '^✗ test_' /tmp/crm-head-tests.log | sort > /tmp/crm-head-failures || true
+          comm -13 /tmp/crm-base-failures /tmp/crm-head-failures > /tmp/crm-new-failures
+          cat /tmp/crm-new-failures
+          test ! -s /tmp/crm-new-failures
+          grep -q 'עברו: [1-9]' /tmp/crm-base-tests.log
+          grep -q 'עברו: [1-9]' /tmp/crm-head-tests.log
+      - run: npm run build
+        if: always()

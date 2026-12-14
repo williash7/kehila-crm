@@ -67,7 +67,7 @@
  *
  * **מעדכנים אותה בכל שינוי מהותי בקובץ.**
  */
-var CODE_VERSION = '2026-10-18-finance-sheets-v1';
+var CODE_VERSION = '2026-12-14-donation-reconciliation-v1';
 var EXPORT_SCHEMA_VERSION = 2;
 var EXPORT_MAX_LIMIT = 500;
 var CRM_MERGES_KEY = '__nameMerges__';
@@ -3533,29 +3533,37 @@ function syncEmails(all) {
     // כך סריקה היסטורית של אלפי מיילים לא נופלת על מגבלת הזמן, וריצה
     // חוזרת לא עוברת שוב על מה שכבר נקלט.
     var label = processedLabel_();
-    var q = all ? query : query + ' newer_than:3d' + labelFilter_();
-    var handled = [];
-
+    // לא מסתמכים על תווית Gmail כמקור אמת; חלון יומי מוגדר וסריקה מדורגת.
+    // לא מסמנים שרשור אם אפילו הודעה אחת לא אומתה.
+    var q = all ? query : query + ' newer_than:3d';
     for (var page = 0; page < 20; page++) {
-      var threads = GmailApp.search(q, 0, 100);
+      var threads = GmailApp.search(q, page * 100, 100);
       if (!threads.length) break;
-
+      var handled = [];
       threads.forEach(function (th) {
-      th.getMessages().forEach(function (msg) {
-        var body = cleanBody_(msg.getPlainBody());
-        if (!body) return;
-        if (kind === 'failure') failures += handleFailureEmail_(body, msg.getDate(), fields) ? 1 : 0;
-        else if (kind === 'standingOrder') orders += handleStandingOrderEmail_(body, fields) ? 1 : 0;
-        else added += handleDonationEmail_(body, msg.getDate(), fields) ? 1 : 0;
+        var verified = true;
+        th.getMessages().forEach(function (msg) {
+          var body = cleanBody_(msg.getPlainBody());
+          if (!body) { verified = false; return; }
+          if (kind === 'failure') {
+            var newFailure = handleFailureEmail_(body, msg.getDate(), fields);
+            failures += newFailure ? 1 : 0;
+            if (!newFailure) verified = false;
+          } else if (kind === 'standingOrder') {
+            var newOrder = handleStandingOrderEmail_(body, fields);
+            orders += newOrder ? 1 : 0;
+            if (!newOrder && !hkIndex_()[field_(body, fields.id)]) verified = false;
+          } else {
+            var result = {};
+            added += handleDonationEmail_(body, msg.getDate(), fields, msg.getSubject(), result) ? 1 : 0;
+            if (!result.verified) verified = false;
+          }
+        });
+        if (verified) handled.push(th);
       });
-      handled.push(th);
-      });
-
-      // מסמנים **רק אחרי** שהכתיבה הצליחה. אם נסמן לפני והכתיבה תיכשל,
-      // המיילים האלה לא ייסרקו שוב לעולם והנתונים יאבדו.
       flushWrites_();
       handled.forEach(function (th) { th.addLabel(label); });
-      handled = [];
+      if (threads.length < 100) break;
     }
   });
 
@@ -3662,45 +3670,72 @@ function handleStandingOrderEmail_(body, f) {
   return true;
 }
 
-function handleDonationEmail_(body, msgDate, f) {
+function handleDonationEmail_(body, msgDate, f, subject, outcome) {
+  outcome = outcome || {};
+  outcome.verified = false;
   var payments = parseInt(field_(body, f.payments), 10) || 1;
-  var name = standardName(field_(body, f.name));
-  if (!name) return false;
-
-  var amount = asNumber_(field_(body, f.amount));
+  var payer = field_(body, f.name);
+  var name = standardName(payer);
+  var rawAmount = field_(body, f.amount);
+  var amount = asNumber_(rawAmount);
   var extId = field_(body, f.id);
   var dateStr = (field_(body, f.date) || '').split(' ')[0];
-  var txDate = toDate_(dateStr) || msgDate;
-
-  // ── עסקה שנפרסה לתשלומים ────────────────────────────────────────────────
-  //
-  // שני דברים שונים לגמרי מגיעים באותו מבנה מייל:
-  //
-  //  1. **הוראת קבע** — הספק שולח גם מייל "הוראה שהוקמה", והחיובים
-  //     החודשיים מיוצרים ממנו. רישום הסכום המלא גם כאן = ספירה כפולה.
-  //  2. **תרומה חד-פעמית בתשלומי אשראי** — ₪1,200 ב-12 תשלומים. אין שום
-  //     הוראת קבע, ואם לא נרשום אותה, הכסף פשוט לא קיים.
-  //
-  // ההבחנה: האם יש הוראת קבע של אותו אדם, באותו סכום חודשי, שנפתחה בסמוך.
-  // בעבר כל עסקה בתשלומים נזרקה, ומקרה 2 רק נרשם כאזהרה ליומן הריצה —
-  // כלומר הכסף נעלם ואף אחד לא ידע.
-  if (payments > 1) {
-    if (hasMatchingStandingOrder_(name, amount / payments, txDate)) return false;
+  var txDate = toDate_(dateStr);
+  var txMatch = String(subject || '').match(/התקבלה עסקה חדשה\s*#(\d+)/);
+  var tx = txMatch ? txMatch[1] : '';
+  if (!name || !amount || amount <= 0 || !txDate) return false;
+  // For production Gmail calls, lack of a unique transaction, foreign currency or
+  // a provisional transfer is a review case, not a shekel donation.
+  if (subject !== undefined && (!tx || /[$€£]|USD|EUR|GBP/i.test(rawAmount) || !/₪|ILS|NIS|ש"ח|ש״ח/i.test(rawAmount)
+    || !extId || /^0+$/.test(extId) || /אין אישור סופי|העברה בקליק/i.test(extId))) {
+    Logger.log('תרומה לבירור, מספר עסקה: ' + (tx || 'לא זוהה'));
+    return false;
+  }
+  if (payments > 1 && hasMatchingStandingOrder_(name, amount / payments, txDate)) {
+    outcome.verified = true;
+    return false;
   }
 
-  // מזהה יציב מהספק. אם אין — נופלים לחתימה של שם+תאריך+סכום.
-  var id = extId ? 'ned:' + extId : 'ned:' + name + '|' + dateStr + '|' + amount;
-
+  // Canonical ID from Nedarim's mail subject. Keep old rows and bridge only a
+  // legacy approval with consistent date/amount/name, or explicit stored tx.
+  var id = tx ? 'ned:tx:' + tx : (extId ? 'ned:' + extId : 'ned:' + name + '|' + dateStr + '|' + amount);
+  var t = table_(SH.LOG);
+  if (logIds_()[id]) {
+    // Newly queued rows may not yet be in table_ until flush; the unique ID still prevents another insert.
+    var sameId = t.rows.filter(function (r) { return String(get_(r,t,'מזהה') || '') === id; });
+    outcome.verified = !sameId.length || sameId.some(function (r) { return asNumber_(get_(r,t,'סכום')) === amount && asDate_(get_(r,t,'תאריך תרומה')) === asDate_(dateStr); });
+    return false;
+  }
+  if (tx && extId) {
+    var legacy = t.rows.filter(function (r) { return String(get_(r,t,'מזהה') || '') === 'ned:' + extId; });
+    if (legacy.length) {
+      var existing = legacy.some(function (r) {
+        var n = String(get_(r,t,'סיכום ותובנות') || '');
+        var m = n.match(/(?:עסקת נדרים|NEDARIM-TX)\s*[:#]?\s*(\d+)/i);
+        if (m) return m[1] === tx && asDate_(get_(r,t,'תאריך תרומה')) === asDate_(dateStr) && asNumber_(get_(r,t,'סכום')) === amount;
+        return standardName(get_(r,t,'שם')) === name && asDate_(get_(r,t,'תאריך תרומה')) === asDate_(dateStr) && asNumber_(get_(r,t,'סכום')) === amount;
+      });
+      if (existing) outcome.verified = true;
+      else Logger.log('התנגשות מספר אישור; נדרש בירור, עסקה ' + tx);
+      return false;
+    }
+  }
+  var details = [];
+  if (tx) details.push('עסקת נדרים ' + tx);
+  if (extId && tx) details.push('מספר אישור ' + extId);
+  if (payer !== name) details.push('משלם: ' + payer);
+  if (payments > 1) details.push('שולם ב-' + payments + ' תשלומים');
   var ok = addLogRow_({
     'מזהה':        id,
     'שם':          name,
-    'תאריך תרומה': dateStr || asDate_(msgDate),
+    'תאריך תרומה': dateStr,
     'סכום':        amount,
     'ייעוד':       field_(body, f.purpose),
     'אפיק גבייה':  'קישור ישיר',
     'מקור':        'מייל',
-    'סיכום ותובנות': payments > 1 ? 'שולם ב-' + payments + ' תשלומים' : '',
+    'סיכום ותובנות': details.join(' | '),
   });
+  outcome.verified = ok;
   if (ok) ensureContact_(name, field_(body, f.phone), field_(body, f.address));
   return ok;
 }

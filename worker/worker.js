@@ -3,6 +3,18 @@ const ALLOWED_ORIGIN = 'https://williash7.github.io';
 const MAX_TEXT = 4000;
 const METHODS = ['cash', 'bit', 'paybox', 'transfer', 'other'];
 
+// Explicit provider transaction IDs only. Identical names/amounts are not proof.
+function providerTransaction(value) {
+  const s = String(value || '');
+  return s.match(/^ned:tx:(\d+)$/)?.[1] || s.match(/(?:עסקת נדרים|מספר עסקה|NEDARIM[- ]TX|transaction[_ ]id)\s*[:#]?\s*(\d{6,})/i)?.[1] || '';
+}
+const dateKey = (v) => {
+  const s = String(v || '').trim();
+  const m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/) || s.match(/^(\d{1,2})[./](\d{1,2})[./](\d{4})/);
+  if (!m) return '';
+  return m[1].length === 4 ? m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0') : m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');
+};
+
 const json = (o, s = 200, extra = {}) => new Response(JSON.stringify(o), {
   status: s, headers: { 'content-type': 'application/json; charset=utf-8', ...extra } });
 
@@ -100,7 +112,18 @@ export default {
         const currency = String(b.currency || 'ILS').trim().slice(0, 8) || 'ILS';
         const date = String(b.date || '').trim().slice(0, 40);
         const note = String(b.note || '').slice(0, MAX_TEXT);
-        const id = String(b.id || crypto.randomUUID()).slice(0, 100);
+        let id = String(b.id || crypto.randomUUID()).slice(0, 100);
+        const tx = providerTransaction(note) || providerTransaction(id);
+        if (tx) id = 'ned:tx:' + tx;
+        if (tx && ['ILS','NIS','₪'].includes(currency.toUpperCase()) && dateKey(date)) {
+          const candidates = (await env.DB.prepare("SELECT id,amount,date,status,notes FROM donations WHERE amount=? AND (id=? OR notes LIKE ?)").bind(amount,'ned:tx:'+tx,'%'+tx+'%').all()).results || [];
+          const existing = candidates.find(d => (providerTransaction(d.id) || providerTransaction(d.notes)) === tx && dateKey(d.date) === dateKey(date)
+            && !['failed','future','cancelled','נכשל','עתידי','בוטל'].includes(d.status));
+          if (existing) return reply({ ok:true, id, duplicate:true, existing:existing.id });
+          const proposals = (await env.DB.prepare("SELECT id,date,note FROM donation_proposals WHERE amount=? AND (id=? OR note LIKE ?)").bind(amount,'ned:tx:'+tx,'%'+tx+'%').all()).results || [];
+          const previous = proposals.find(d => (providerTransaction(d.id) || providerTransaction(d.note)) === tx && dateKey(d.date) === dateKey(date));
+          if (previous) return reply({ ok:true, id:previous.id, duplicate:true });
+        }
         const now = new Date().toISOString();
         const r = await env.DB.prepare(
           'INSERT OR IGNORE INTO donation_proposals(id,contact_key,amount,currency,method,date,note,bot,status,proposed_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
