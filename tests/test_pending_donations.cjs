@@ -45,3 +45,14 @@ const usd = K.pendingToSheetDonation({
 assert.ok(usd.notes.includes('USD'));
 
 console.log('✓ המרת תרומה ממתינה לגיליון');
+
+console.log('ד. זיהוי כפילויות ללא איחוד עסקאות נפרדות');
+const proposal = { id:'p', contact:'חיים מאיר בוקיעט', amount:360, currency:'ILS', date:'2026-11-25', note:'', method:'other' };
+const existing = { id:'ned:123', name:'בוקיעט חיים מאיר', amount:360, date:'25/11/2026', method:'קישור ישיר' };
+assert.strictEqual(K.matchPendingDonation(proposal,[existing]).possible.length,1);
+assert.strictEqual(K.matchPendingDonation(proposal,[existing]).exact,undefined);
+assert.strictEqual(K.matchPendingDonation({...proposal,note:'עסקת נדרים 83365845'},[{...existing,id:'ned:tx:83365845'}]).exact.id,'ned:tx:83365845');
+assert.strictEqual(K.matchPendingDonation({...proposal,note:'עסקת נדרים 83365845'},[{...existing,id:'ned:tx:83365846'}]).possible.length,0);
+assert.strictEqual(K.matchPendingDonation({...proposal,currency:'USD'},[existing]).possible.length,0);
+assert.strictEqual(K.matchPendingDonation({...proposal,date:''},[existing]).possible.length,0);
+assert.strictEqual(K.matchPendingDonation({...proposal,contact:'זאב מינצברג'},[{...existing,name:'שימי ולס'}],{'זאב מינצברג':'שימי ולס'}).possible.length,1);
