@@ -44,6 +44,8 @@ export function PendingDonationsCard() {
     const match = matchPendingDonation(item, donations, nameMerges);
     if (match.exact) { await linkExisting(item, String(match.exact.id)); return; }
     if (match.possible.length && !forceSeparate) return;
+    if (!item.date || /אין תאריך מקור/i.test(item.note || '')) { setMsg('חסר תאריך עסקה מאומת. יש לברר לפני הוספה.'); return; }
+    if (/לפי האתר|כרטיס אשראי\s*\/\s*קישור ישיר/i.test(item.note || '')) { setMsg('רישום מהאתר ללא אסמכתת עסקה אינו הוכחת תשלום; יש לברר מול המייל.'); return; }
     if (!['ILS','NIS','₪'].includes(String(item.currency || 'ILS').toUpperCase())) { setMsg('מטבע זר: יש לבדוק את הזיכוי בשקלים לפני רישום.'); return; }
     if (/הבטחה|התחייבות|לא שולם/i.test(item.note || '')) { setMsg('הבטחת תרומה אינה הכנסה.'); return; }
     if (item.method === 'bit' || item.method === 'paybox') { setMsg('יש להבדיל בין ביט אישי לבין תשלום באתר. ביט אישי יש להזין ידנית כמזומן שנלקח כמשכורת; עסקת אתר תיקלט מהמייל.'); return; }
@@ -105,7 +107,7 @@ export function PendingDonationsCard() {
           <div key={item.id} className="bg-[#FAF6EE] rounded-xl p-3 border border-[#EDE6D6]">
             <div className="font-bold text-[#0D1B2A]">{item.contact}</div>
             <div className="text-sm text-gray-700 mt-0.5">
-              ₪{item.amount}{item.currency && item.currency !== 'ILS' && item.currency !== 'NIS' ? ` (${item.currency})` : ''}
+              {item.amount} {['ILS','NIS','₪',''].includes(String(item.currency || '').toUpperCase()) ? '₪' : item.currency}
               {' · '}{DONATION_METHOD_LABEL[item.method] || item.method}
               {item.date ? ` · ${item.date}` : ''}
             </div>
