@@ -20,8 +20,8 @@ jobs:
         shell: bash
         run: |
           set -e
-          git worktree add /tmp/crm-base "${{ github.event.pull_request.base.sha }}"
-          (cd /tmp/crm-base && npm ci && npm test) > /tmp/crm-base-tests.log 2>&1 || true
+          git worktree add "$GITHUB_WORKSPACE/../crm-base" "${{ github.event.pull_request.base.sha }}"
+          (cd "$GITHUB_WORKSPACE/../crm-base" && npm ci && npm test) > /tmp/crm-base-tests.log 2>&1 || true
           npm test > /tmp/crm-head-tests.log 2>&1 || true
           tail -60 /tmp/crm-base-tests.log
           tail -60 /tmp/crm-head-tests.log
@@ -30,7 +30,7 @@ jobs:
           comm -13 /tmp/crm-base-failures /tmp/crm-head-failures > /tmp/crm-new-failures
           cat /tmp/crm-new-failures
           test ! -s /tmp/crm-new-failures
-          grep -q 'עברו:' /tmp/crm-base-tests.log
-          grep -q 'עברו:' /tmp/crm-head-tests.log
+          grep -q 'עברו: [1-9]' /tmp/crm-base-tests.log
+          grep -q 'עברו: [1-9]' /tmp/crm-head-tests.log
       - run: npm run build
         if: always()
