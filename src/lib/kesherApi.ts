@@ -171,6 +171,37 @@ export function pendingToSheetDonation(p: PendingDonation): {
   };
 }
 
+
+/** A supplier transaction number is distinct from a card approval number. */
+export function donationTransactionId(value: unknown): string {
+  const raw = String(value || '').trim();
+  return raw.match(/^ned:tx:(\d+)$/)?.[1]
+    || raw.match(/(?:עסקת נדרים|מספר עסקה|NEDARIM[- ]TX|transaction[_ ]id)\s*[:#]?\s*(\d{6,})/i)?.[1] || '';
+}
+
+export function matchPendingDonation(
+  proposal: PendingDonation, rows: Array<Record<string, any>>, aliases: Record<string,string> = {},
+): { exact?: Record<string, any>; possible: Array<Record<string, any>> } {
+  const currency = String(proposal.currency || 'ILS').toUpperCase();
+  if (!['ILS','NIS','₪'].includes(currency)) return { possible: [] };
+  const date = proposal.date ? donationDateForSheet(proposal.date) : '';
+  if (!date || !/^\d{2}\/\d{2}\/\d{4}$/.test(date)) return { possible: [] };
+  const normalize = (s: unknown) => String(s || '').toLowerCase().replace(/['"׳״.,-]/g, ' ').trim().split(/\s+/).sort().join(' ');
+  const aliasMap = new Map(Object.entries(aliases).map(([a,b]) => [normalize(a),normalize(b)]));
+  const canonical = (s: unknown) => {
+    let key = normalize(s); const seen = new Set<string>();
+    while (aliasMap.has(key) && !seen.has(key)) { seen.add(key); key = aliasMap.get(key)!; }
+    return key;
+  };
+  const tx = donationTransactionId(proposal.note) || donationTransactionId(proposal.id);
+  const candidates = rows.filter(d => d && !['failed','future','cancelled','נכשל','עתידי','בוטל'].includes(String(d.status || ''))
+    && d.date && donationDateForSheet(d.date) === date && Number(d.amount) === Number(proposal.amount));
+  const exact = tx ? candidates.find(d => (donationTransactionId(d.id) || donationTransactionId(d.notes)) === tx) : undefined;
+  const possible = candidates.filter(d => canonical(d.name || d.contact) === canonical(proposal.contact)
+    && (!tx || !(donationTransactionId(d.id) || donationTransactionId(d.notes)) || (donationTransactionId(d.id) || donationTransactionId(d.notes)) === tx));
+  return { exact, possible };
+}
+
 export async function fetchPendingDonations(): Promise<PendingDonation[]> {
   return (await call('/donations/pending')).donations || [];
 }
