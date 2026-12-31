@@ -13,3 +13,8 @@ public/apps-script.txt
 
 # תוצרי אריזה של הבדיקות
 /tmp/
+
+# Private financial exports and reports must never be tracked.
+/*.[pP][dD][fF]
+/private-reports/
+/private-data/
