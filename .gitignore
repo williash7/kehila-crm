@@ -16,3 +16,8 @@ public/apps-script.txt
 
 # סודות מקומיים של ה-Worker — לא לדחוף
 worker/.dev.vars
+
+# Private financial exports and reports must never be tracked.
+/*.[pP][dD][fF]
+/private-reports/
+/private-data/
